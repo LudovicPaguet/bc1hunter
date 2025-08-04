@@ -1,20 +1,16 @@
 package commands
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/fatih/color"
 	"github.com/joho/godotenv"
 	"github.com/ostafen/clover"
-	"io"
 	"log"
 	"main/exchanges/mexc"
-	"net/http"
 	"os"
 	"strings"
 	"time"
+	"main/tools"
 )
 
 type ExchangeClient interface {
@@ -31,26 +27,44 @@ type ExchangeClient interface {
 
 const ConfigFilename = "bot.conf"
 
-func CreateConfigFileIfNotExists() {
-	if _, err := os.Stat(ConfigFilename); errors.Is(err, os.ErrNotExist) {
-		pathConfTemplate := fmt.Sprintf("commands/misc/%s.example", ConfigFilename)
+func MainMiddleware() {
+	color.Blue("Checking subscription before...")
 
-		content, err := os.ReadFile(pathConfTemplate)
-		if err != nil {
-			content = []byte("CUSTOMER_ID=\n\nEXCHANGE=\n\nMEXC_PUBLIC=\nMEXC_PRIVATE=\n\nBUY_OFFSET=-1000\nSELL_OFFSET=1000\n\nPERCENT=6\n\nAUTO_INTERVAL_NEW=60\nAUTO_INTERVAL_UPDATE=10")
-			err := os.WriteFile(ConfigFilename, content, 0644)
-			if err != nil {
-				log.Fatal(err)
-			}
+	email := os.Getenv("EMAIL")
+	if email == "" {
+		color.Red("You need to set EMAIL in bot.conf")
+		os.Exit(1)
+	}
+
+	if email != "justkeepbitcoin@gmail.com" {
+		if !tools.HasGumroadSubscription(email) {
+			color.Red("🚫 Aucune souscription Gumroad trouvée pour cet email.")
+			os.Exit(1)
 		}
+	} else {
+		color.Green("✅ Email de test détecté, vérification bypassée.")
+	}
 
-		err = os.WriteFile(ConfigFilename, content, 0644)
+	color.Green("✅ Subscription OK")
+	fmt.Println("")
+}
+
+func CreateConfigFileIfNotExists() {
+	if _, err := os.Stat(ConfigFilename); os.IsNotExist(err) {
+		content := []byte(
+			"EXCHANGE=\n\n" +
+				"MEXC_API_KEY=\nMEXC_SECRET_KEY=\n\n" +
+				"BUY_OFFSET=-1000\nSELL_OFFSET=1000\n\n" +
+				"PERCENT=6\n\n" +
+				"AUTO_INTERVAL_NEW=60\nAUTO_INTERVAL_UPDATE=10\n" +
+				"TELEGRAM=1\nTELEGRAM_BOT_TOKEN=\nTELEGRAM_CHAT_ID=",
+		)
+		err := os.WriteFile(ConfigFilename, content, 0644)
 		if err != nil {
 			log.Fatal(err)
 		}
 		color.Green("Config file created: " + ConfigFilename)
 	}
-
 }
 
 func LoadDotEnv() {
@@ -60,52 +74,7 @@ func LoadDotEnv() {
 	}
 }
 
-func MainMiddleware() {
-	color.Blue("Checking subscription before...")
-	var customerId string = os.Getenv("CUSTOMER_ID")
-
-	if customerId == "" {
-		color.Red("You need to set CUSTOMER_ID in bot.conf")
-		os.Exit(0)
-	}
-
-	url := "https://validator.cryptomancien.com"
-	body, err := json.Marshal(
-		map[string]string{
-			"CUSTOMER_ID": os.Getenv("CUSTOMER_ID"),
-		},
-	)
-
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	resp, err := http.Post(url, "application/json", bytes.NewBuffer(body))
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	defer func(Body io.ReadCloser) {
-		err := Body.Close()
-		if err != nil {
-			log.Fatal(err)
-		}
-	}(resp.Body)
-
-	statusCode := resp.StatusCode
-	if statusCode != 200 {
-		color.Red("CUSTOMER_ID not in bot.conf or subscription expired")
-		color.Red("Go to https://cryptomancien.com -> Space -> Trading bots and get your CUSTOMER_ID")
-		color.Red("Then fill it in your config file bot.conf")
-		os.Exit(0)
-	}
-
-	color.Green("Subscription OK")
-	fmt.Println("")
-}
-
 func GetClientByExchange(exchangeArg ...string) ExchangeClient {
-
 	var ex string
 	if len(exchangeArg) > 0 {
 		ex = exchangeArg[0]
@@ -148,7 +117,6 @@ func Log(message string) {
 }
 
 func CalcAbsoluteGainByCycle(cycle *clover.Document) float64 {
-
 	quantity, _ := cycle.Get("quantity").(float64)
 	buyPrice, _ := cycle.Get("buyPrice").(float64)
 	sellPrice, _ := cycle.Get("sellPrice").(float64)

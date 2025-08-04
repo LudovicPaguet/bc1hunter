@@ -7,11 +7,12 @@ import (
 	"main/database"
 	"os"
 	"slices"
+	"main/tools"
 )
 
 func menu() {
 	fmt.Println("")
-	fmt.Println("Cryptomancien - BOT SPOT - v3.0.6 - beta")
+	fmt.Println("Bc1hunter - BOT SPOT - v1 - beta")
 	fmt.Println("")
 	fmt.Println("--new			-n		Start new cycle")
 	fmt.Println("--update		-u		Update running cycles")
@@ -28,6 +29,17 @@ func initialize() error {
 	commands.LoadDotEnv()
 
 	db, err := database.InitDatabase()
+	email := os.Getenv("EMAIL")
+	if email != "justkeepbitcoin@gmail.com" {
+		if !tools.HasGumroadSubscription(email) {
+			fmt.Println("🚫 Aucune souscription Gumroad trouvée pour cet email.")
+			os.Exit(1)
+		}
+	} else {
+		fmt.Println("✅ Email de test détecté, vérification bypassée.")
+	}
+	
+
 	if err != nil {
 		panic(err)
 	}
