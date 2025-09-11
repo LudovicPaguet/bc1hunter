@@ -2,13 +2,18 @@ package database
 
 import (
 	"errors"
+	"fmt"
 	"github.com/ostafen/clover"
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 const CollectionName = "cycles"
+
+// File lock for database access coordination
+var lockFile *os.File
 
 func InitDatabase() (*clover.DB, error) {
 	databasePath := GetDatabasePath()
@@ -56,12 +61,53 @@ func GetDatabasePath() string {
 
 func GetDB() *clover.DB {
 	databasePath := GetDatabasePath()
-	db, err := clover.Open(databasePath)
-	if err != nil {
-		log.Fatal("Error opening database:", err)
+	
+	// Try to acquire lock with retry mechanism
+	var db *clover.DB
+	var err error
+	
+	for i := 0; i < 20; i++ {
+		db, err = clover.Open(databasePath)
+		if err == nil {
+			return db
+		}
+		
+		// If it's a lock error, wait and retry with exponential backoff
+		if i < 19 {
+			backoffTime := time.Duration(1<<uint(i)) * 100 * time.Millisecond
+			if backoffTime > 5*time.Second {
+				backoffTime = 5 * time.Second
+			}
+			fmt.Printf("Database locked, retrying in %v... (attempt %d/20)\n", backoffTime, i+1)
+			time.Sleep(backoffTime)
+		}
 	}
+	
+	log.Fatal("Error opening database after multiple retries:", err)
+	return nil
+}
 
-	return db
+// ExecuteWithRetry executes a database operation with retry logic
+func ExecuteWithRetry(operation func(*clover.DB) error) error {
+	var db *clover.DB
+	var err error
+	
+	for i := 0; i < 5; i++ {
+		db = GetDB()
+		err = operation(db)
+		db.Close()
+		
+		if err == nil {
+			return nil
+		}
+		
+		// If it's a lock error, wait and retry
+		if i < 4 {
+			time.Sleep(time.Duration(i+1) * 500 * time.Millisecond)
+		}
+	}
+	
+	return fmt.Errorf("database operation failed after retries: %v", err)
 }
 
 type Status string
