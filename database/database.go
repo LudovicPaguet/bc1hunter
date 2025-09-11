@@ -268,4 +268,3 @@ func FindCycleByIdAndUpdate(id, field string, value interface{}) {
 		log.Fatal(err)
 	}
 }
-}
