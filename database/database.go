@@ -10,24 +10,37 @@ import (
 
 const CollectionName = "cycles"
 
+// Global database connection
+var globalDB *clover.DB
+
 func InitDatabase() (*clover.DB, error) {
 	databasePath := GetDatabasePath()
-	db, _ := clover.Open(databasePath)
+	db, err := clover.Open(databasePath)
+	if err != nil {
+		return nil, err
+	}
+	
 	collectionAlreadyExists, _ := db.HasCollection(CollectionName)
 	if !collectionAlreadyExists {
 		err := db.CreateCollection(CollectionName)
 		if err != nil {
-			log.Fatal(err)
+			db.Close()
+			return nil, err
 		}
 	}
-	defer func(db *clover.DB) {
-		err := db.Close()
-		if err != nil {
-			log.Fatalf("Error db.Close: %s", err)
-		}
-	}(db)
-
+	
+	// Store the global connection
+	globalDB = db
 	return db, nil
+}
+
+func CloseDatabase() error {
+	if globalDB != nil {
+		err := globalDB.Close()
+		globalDB = nil
+		return err
+	}
+	return nil
 }
 
 func GetDatabasePath() string {
@@ -55,13 +68,10 @@ func GetDatabasePath() string {
 }
 
 func GetDB() *clover.DB {
-	databasePath := GetDatabasePath()
-	db, err := clover.Open(databasePath)
-	if err != nil {
-		log.Fatal("Error opening database:", err)
+	if globalDB == nil {
+		log.Fatal("Database not initialized. Call InitDatabase() first.")
 	}
-
-	return db
+	return globalDB
 }
 
 type Status string
@@ -79,12 +89,6 @@ type Cycle struct {
 
 func List() []*clover.Document {
 	db := GetDB()
-	defer func(db *clover.DB) {
-		err := db.Close()
-		if err != nil {
-			log.Fatal(err)
-		}
-	}(db)
 
 	docs, err := db.Query(CollectionName).Sort(clover.SortOption{Field: "idInt", Direction: -1}).FindAll()
 	if err != nil {
@@ -97,13 +101,6 @@ func List() []*clover.Document {
 
 func PrepareIdInt() int32 {
 	db := GetDB()
-
-	defer func(db *clover.DB) {
-		err := db.Close()
-		if err != nil {
-			log.Fatal(err)
-		}
-	}(db)
 
 	count, err := db.Query(CollectionName).Count()
 	if err != nil {
@@ -150,26 +147,11 @@ func NewCycle(cycle *Cycle) string {
 		log.Fatal(err)
 	}
 
-	defer func(db *clover.DB) {
-		err := db.Close()
-		if err != nil {
-			log.SetFlags(log.LstdFlags | log.Lshortfile)
-			log.Fatal(err)
-		}
-	}(db)
-
 	return docId
 }
 
 func GetById(id string) *clover.Document {
 	db := GetDB()
-
-	defer func(db *clover.DB) {
-		err := db.Close()
-		if err != nil {
-			log.Fatal(err)
-		}
-	}(db)
 
 	document, err := db.Query(CollectionName).FindById(id)
 	if err != nil {
@@ -182,14 +164,6 @@ func GetById(id string) *clover.Document {
 func GetByIdInt(id int) *clover.Document {
 	db := GetDB()
 
-	defer func(db *clover.DB) {
-		err := db.Close()
-		if err != nil {
-			log.SetFlags(log.LstdFlags | log.Lshortfile)
-			log.Fatal(err)
-		}
-	}(db)
-
 	document, err := db.Query(CollectionName).Where(clover.Field("idInt").Eq(id)).FindFirst()
 	if err != nil {
 		log.Println(err)
@@ -201,13 +175,6 @@ func GetByIdInt(id int) *clover.Document {
 func DeleteById(id string) {
 	db := GetDB()
 
-	defer func(db *clover.DB) {
-		err := db.Close()
-		if err != nil {
-			log.Fatal(err)
-		}
-	}(db)
-
 	err := db.Query(CollectionName).DeleteById(id)
 	if err != nil {
 		log.Fatal(err)
@@ -216,13 +183,6 @@ func DeleteById(id string) {
 
 func DeleteByIdInt(idInt int32) {
 	db := GetDB()
-
-	defer func(db *clover.DB) {
-		err := db.Close()
-		if err != nil {
-			log.Fatal(err)
-		}
-	}(db)
 
 	err := db.
 		Query(CollectionName).
@@ -236,11 +196,6 @@ func DeleteByIdInt(idInt int32) {
 
 func ListPerPage(page, perPage int) []*clover.Document {
 	db := GetDB()
-	defer func() {
-		if err := db.Close(); err != nil {
-			log.Fatal(err)
-		}
-	}()
 
 	skip := (page - 1) * perPage
 	docs, _ := db.Query(CollectionName).Sort(clover.SortOption{
@@ -256,11 +211,6 @@ func ListPerPage(page, perPage int) []*clover.Document {
 
 func FindCycleByIdAndUpdate(id, field string, value interface{}) {
 	db := GetDB()
-	defer func() {
-		if err := db.Close(); err != nil {
-			log.Fatal(err)
-		}
-	}()
 
 	err := db.Query(CollectionName).UpdateById(id, map[string]interface{}{field: value})
 	if err != nil {

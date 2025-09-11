@@ -50,3 +50,4 @@ func HasGumroadSubscription(email string) bool {
 	sales, ok := result["sales"].([]interface{})
 	return ok && len(sales) > 0
 }
+ 
