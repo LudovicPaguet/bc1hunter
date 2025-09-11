@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/ostafen/clover"
 	"main/commands"
 	"main/database"
 	"os"
@@ -27,7 +28,7 @@ func initialize() error {
 	commands.CreateConfigFileIfNotExists()
 	commands.LoadDotEnv()
 
-	_, err := database.InitDatabase()
+	db, err := database.InitDatabase()
 	email := os.Getenv("EMAIL")
 	if email != "justkeepbitcoin@gmail.com" {
 		if !tools.HasGumroadSubscription(email) {
@@ -38,9 +39,16 @@ func initialize() error {
 		fmt.Println("✅ Email de test détecté, vérification bypassée.")
 	}
 	
+
 	if err != nil {
 		panic(err)
 	}
+	defer func(db *clover.DB) {
+		err := db.Close()
+		if err != nil {
+			panic(err)
+		}
+	}(db)
 
 	return nil
 }
@@ -50,13 +58,6 @@ func main() {
 	if err != nil {
 		panic("Error initializing database: %v")
 	}
-
-	// Ensure database is closed when program exits
-	defer func() {
-		if err := database.CloseDatabase(); err != nil {
-			fmt.Printf("Error closing database: %v\n", err)
-		}
-	}()
 
 	args := os.Args[1:]
 
