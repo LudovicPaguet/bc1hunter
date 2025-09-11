@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"github.com/ostafen/clover"
 	"main/commands"
 	"main/database"
 	"os"
